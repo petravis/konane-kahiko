@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "Kōnane Kahiko",
+    "slug": "konane-kahiko",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "description": "Master the ancient Hawaiian game of kings. Kōnane Kahiko brings the traditional Hawaiian strategy board game to life with authentic cultural design, challenging AI, and the spirit of aloha.",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#5C3A1E"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.ponoapps.konane-kahiko",
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#5C3A1E"
+      },
+      "edgeToEdgeEnabled": true,
+      "package": "com.ponoapps.konanekahiko",
+      "versionCode": 1
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-font"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": ""
+      }
+    }
+  }
+}

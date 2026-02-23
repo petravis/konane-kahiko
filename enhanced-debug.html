@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Kōnane Enhanced Debug</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; max-width: 900px; margin: 0 auto; }
+        .game-container { display: flex; gap: 20px; }
+        .board-section { flex: 1; }
+        .info-section { flex: 1; }
+        .board { display: grid; grid-template-columns: repeat(8, 45px); gap: 2px; margin: 20px 0; }
+        .square { width: 45px; height: 45px; border: 2px solid #ccc; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 3px; }
+        .black { background: #333; color: white; }
+        .white { background: #fff; color: black; border-color: #333; }
+        .empty { background: #666; }
+        .valid-move { border-color: #00f; background-color: #ccf; }
+        .selected { border-color: #f00; background-color: #fcc; }
+        .status { margin: 10px 0; padding: 10px; background: #e6f3ff; border-radius: 5px; }
+        .log { background: #f9f9f9; padding: 10px; margin: 10px 0; max-height: 300px; overflow-y: auto; font-family: monospace; font-size: 11px; }
+        .button { padding: 8px 15px; margin: 5px; background: #1B4F72; color: white; border: none; border-radius: 5px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <h1>🏝️ Kōnane Enhanced Debug</h1>
+    
+    <div class="game-container">
+        <div class="board-section">
+            <div class="status">
+                <div><strong>Phase:</strong> <span id="phase">REMOVE_BLACK</span></div>
+                <div><strong>Current Player:</strong> <span id="player">BLACK</span></div>
+                <div><strong>Instructions:</strong> <span id="instructions">Click center/corner black piece</span></div>
+                <div><strong>Selected:</strong> <span id="selected">None</span></div>
+            </div>
+            
+            <div class="board" id="board"></div>
+            
+            <div>
+                <button class="button" onclick="newGame()">New Game</button>
+                <button class="button" onclick="findAllValidMoves()">Show All Valid Moves</button>
+                <button class="button" onclick="clearLog()">Clear Log</button>
+            </div>
+        </div>
+        
+        <div class="info-section">
+            <h3>Debug Log:</h3>
+            <div id="log" class="log"></div>
+            
+            <h3>Valid Moves Analysis:</h3>
+            <div id="moves-analysis" style="background: #f0f0f0; padding: 10px; border-radius: 5px; font-size: 12px;"></div>
+        </div>
+    </div>
+    
+    <script>
+        const PIECE_TYPES = { EMPTY: 0, BLACK: 1, WHITE: 2 };
+        const GAME_PHASES = { REMOVE_BLACK: 'remove_black', REMOVE_WHITE: 'remove_white', PLAYING: 'playing' };
+        
+        let gameState = {
+            phase: GAME_PHASES.REMOVE_BLACK,
+            currentPlayer: PIECE_TYPES.BLACK,
+            board: [],
+            selectedPiece: null,
+            validMoves: []
+        };
+        
+        let logMessages = [];
+        
+        function log(message) {
+            const timestamp = new Date().toLocaleTimeString();
+            logMessages.push(`[${timestamp}] ${message}`);
+            document.getElementById('log').innerHTML = logMessages.join('\n');
+            console.log(message);
+        }
+        
+        function clearLog() {
+            logMessages = [];
+            document.getElementById('log').innerHTML = '';
+        }
+        
+        function newGame() {
+            // Initialize board
+            gameState.board = [];
+            for (let row = 0; row < 8; row++) {
+                gameState.board[row] = [];
+                for (let col = 0; col < 8; col++) {
+                    gameState.board[row][col] = (row + col) % 2 === 0 ? PIECE_TYPES.BLACK : PIECE_TYPES.WHITE;
+                }
+            }
+            gameState.phase = GAME_PHASES.REMOVE_BLACK;
+            gameState.currentPlayer = PIECE_TYPES.BLACK;
+            gameState.selectedPiece = null;
+            gameState.validMoves = [];
+            
+            log("New game started");
+            updateDisplay();
+        }
+        
+        function isCenter(row, col) {
+            return (row === 3 || row === 4) && (col === 3 || col === 4);
+        }
+        
+        function isCorner(row, col) {
+            return (row === 0 || row === 7) && (col === 0 || col === 7);
+        }
+        
+        function isAdjacentToEmpty(row, col) {
+            const directions = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+            for (const [dr, dc] of directions) {
+                const newRow = row + dr;
+                const newCol = col + dc;
+                if (newRow >= 0 && newRow < 8 && newCol >= 0 && newCol < 8) {
+                    if (gameState.board[newRow][newCol] === PIECE_TYPES.EMPTY) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        
+        function findCaptureMoves(row, col, piece) {
+            const moves = [];
+            const directions = [[-1, 0], [1, 0], [0, -1], [0, 1]]; // up, down, left, right
+            
+            for (const [dr, dc] of directions) {
+                let currentRow = row + dr;
+                let currentCol = col + dc;
+                let capturedPieces = [];
+                
+                // Look for opponent pieces to jump over
+                while (currentRow >= 0 && currentRow < 8 && currentCol >= 0 && currentCol < 8) {
+                    const currentPiece = gameState.board[currentRow][currentCol];
+                    
+                    if (currentPiece === PIECE_TYPES.EMPTY) {
+                        // Found landing spot
+                        if (capturedPieces.length > 0) {
+                            moves.push({
+                                from: {row, col},
+                                to: {row: currentRow, col: currentCol},
+                                captured: [...capturedPieces],
+                                direction: [dr, dc]
+                            });
+                        }
+                        break;
+                    } else if (currentPiece === piece) {
+                        // Hit our own piece
+                        break;
+                    } else {
+                        // Hit opponent piece
+                        capturedPieces.push({row: currentRow, col: currentCol});
+                        currentRow += dr;
+                        currentCol += dc;
+                    }
+                }
+            }
+            
+            return moves;
+        }
+        
+        function findAllValidMoves() {
+            const allMoves = [];
+            let analysis = `Analyzing valid moves for ${gameState.currentPlayer === PIECE_TYPES.BLACK ? 'BLACK' : 'WHITE'}:\n\n`;
+            
+            if (gameState.phase === GAME_PHASES.PLAYING) {
+                for (let row = 0; row < 8; row++) {
+                    for (let col = 0; col < 8; col++) {
+                        if (gameState.board[row][col] === gameState.currentPlayer) {
+                            const moves = findCaptureMoves(row, col, gameState.currentPlayer);
+                            if (moves.length > 0) {
+                                allMoves.push(...moves);
+                                analysis += `Piece at (${row},${col}): ${moves.length} moves\n`;
+                                moves.forEach(move => {
+                                    analysis += `  → to (${move.to.row},${move.to.col}), captures ${move.captured.length} pieces\n`;
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+            
+            if (allMoves.length === 0) {
+                analysis += "\n❌ NO VALID MOVES FOUND!\n";
+                analysis += "Current player loses the game.\n";
+            } else {
+                analysis += `\n✅ Total: ${allMoves.length} valid moves found.\n`;
+            }
+            
+            document.getElementById('moves-analysis').innerHTML = analysis.replace(/\n/g, '<br>');
+            log(`Found ${allMoves.length} valid moves for current player`);
+            
+            return allMoves;
+        }
+        
+        function updateDisplay() {
+            document.getElementById('phase').textContent = gameState.phase;
+            document.getElementById('player').textContent = gameState.currentPlayer === PIECE_TYPES.BLACK ? 'BLACK' : 'WHITE';
+            document.getElementById('selected').textContent = gameState.selectedPiece ? 
+                `(${gameState.selectedPiece.row}, ${gameState.selectedPiece.col})` : 'None';
+            
+            let instructions = '';
+            switch(gameState.phase) {
+                case GAME_PHASES.REMOVE_BLACK:
+                    instructions = 'Click center or corner black piece';
+                    break;
+                case GAME_PHASES.REMOVE_WHITE:
+                    instructions = 'AI will move automatically...';
+                    break;
+                case GAME_PHASES.PLAYING:
+                    instructions = 'Click pieces to see captures, click destination to move';
+                    break;
+            }
+            document.getElementById('instructions').textContent = instructions;
+            
+            renderBoard();
+            
+            // Auto-analyze moves in playing phase
+            if (gameState.phase === GAME_PHASES.PLAYING) {
+                findAllValidMoves();
+            }
+        }
+        
+        function renderBoard() {
+            const boardEl = document.getElementById('board');
+            boardEl.innerHTML = '';
+            
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    const square = document.createElement('div');
+                    square.className = 'square';
+                    
+                    const piece = gameState.board[row][col];
+                    if (piece === PIECE_TYPES.BLACK) {
+                        square.classList.add('black');
+                        square.textContent = '●';
+                    } else if (piece === PIECE_TYPES.WHITE) {
+                        square.classList.add('white');
+                        square.textContent = '○';
+                    } else {
+                        square.classList.add('empty');
+                    }
+                    
+                    // Highlight selected piece
+                    if (gameState.selectedPiece && gameState.selectedPiece.row === row && gameState.selectedPiece.col === col) {
+                        square.classList.add('selected');
+                    }
+                    
+                    // Highlight valid moves
+                    if (gameState.validMoves.some(move => move.to.row === row && move.to.col === col)) {
+                        square.classList.add('valid-move');
+                    }
+                    
+                    square.addEventListener('click', () => handleClick(row, col));
+                    boardEl.appendChild(square);
+                }
+            }
+        }
+        
+        function makeAIMove() {
+            log("AI turn starting...");
+            
+            if (gameState.phase === GAME_PHASES.PLAYING && gameState.currentPlayer === PIECE_TYPES.WHITE) {
+                // Find all valid moves for white pieces
+                const allAIMoves = [];
+                for (let row = 0; row < 8; row++) {
+                    for (let col = 0; col < 8; col++) {
+                        if (gameState.board[row][col] === PIECE_TYPES.WHITE) {
+                            const pieceMoves = findCaptureMoves(row, col, PIECE_TYPES.WHITE);
+                            allAIMoves.push(...pieceMoves);
+                        }
+                    }
+                }
+                
+                log(`AI found ${allAIMoves.length} possible moves`);
+                
+                if (allAIMoves.length > 0) {
+                    // Pick random move
+                    const chosenMove = allAIMoves[Math.floor(Math.random() * allAIMoves.length)];
+                    log(`AI chose move from (${chosenMove.from.row}, ${chosenMove.from.col}) to (${chosenMove.to.row}, ${chosenMove.to.col}), capturing ${chosenMove.captured.length} pieces`);
+                    
+                    // Execute AI move
+                    gameState.board[chosenMove.from.row][chosenMove.from.col] = PIECE_TYPES.EMPTY;
+                    gameState.board[chosenMove.to.row][chosenMove.to.col] = PIECE_TYPES.WHITE;
+                    
+                    // Remove captured pieces
+                    chosenMove.captured.forEach(cap => {
+                        log(`AI captured piece at (${cap.row}, ${cap.col})`);
+                        gameState.board[cap.row][cap.col] = PIECE_TYPES.EMPTY;
+                    });
+                    
+                    // Switch back to black
+                    gameState.currentPlayer = PIECE_TYPES.BLACK;
+                    log("AI move completed, switching to BLACK");
+                    updateDisplay();
+                } else {
+                    log("AI has no valid moves - AI loses!");
+                    alert("Game Over! AI (White) has no valid moves. You win!");
+                }
+            } else {
+                log(`AI not moving - wrong phase (${gameState.phase}) or player (${gameState.currentPlayer})`);
+            }
+        }
+        
+        function handleClick(row, col) {
+            log(`Clicked (${row}, ${col}), piece: ${gameState.board[row][col]}`);
+            
+            if (gameState.phase === GAME_PHASES.REMOVE_BLACK) {
+                const piece = gameState.board[row][col];
+                if (piece === PIECE_TYPES.BLACK && (isCenter(row, col) || isCorner(row, col))) {
+                    gameState.board[row][col] = PIECE_TYPES.EMPTY;
+                    gameState.phase = GAME_PHASES.REMOVE_WHITE;
+                    gameState.currentPlayer = PIECE_TYPES.WHITE;
+                    log(`Removed black piece, switching to white removal phase`);
+                    updateDisplay();
+                    
+                    // AI move for white
+                    setTimeout(() => {
+                        const adjacentWhite = [];
+                        for (let r = 0; r < 8; r++) {
+                            for (let c = 0; c < 8; c++) {
+                                if (gameState.board[r][c] === PIECE_TYPES.WHITE && isAdjacentToEmpty(r, c)) {
+                                    adjacentWhite.push({row: r, col: c});
+                                }
+                            }
+                        }
+                        
+                        if (adjacentWhite.length > 0) {
+                            const move = adjacentWhite[Math.floor(Math.random() * adjacentWhite.length)];
+                            gameState.board[move.row][move.col] = PIECE_TYPES.EMPTY;
+                            gameState.phase = GAME_PHASES.PLAYING;
+                            gameState.currentPlayer = PIECE_TYPES.BLACK;
+                            log(`AI removed white piece at (${move.row}, ${move.col}), starting normal play`);
+                            updateDisplay();
+                        }
+                    }, 1000);
+                }
+            } else if (gameState.phase === GAME_PHASES.PLAYING) {
+                // Handle normal gameplay
+                const piece = gameState.board[row][col];
+                
+                if (piece === gameState.currentPlayer) {
+                    // Select piece and show valid moves
+                    gameState.selectedPiece = {row, col};
+                    gameState.validMoves = findCaptureMoves(row, col, piece);
+                    log(`Selected piece at (${row}, ${col}), found ${gameState.validMoves.length} valid moves`);
+                    updateDisplay();
+                } else if (gameState.selectedPiece) {
+                    // Try to move to this square
+                    const targetMove = gameState.validMoves.find(move => 
+                        move.to.row === row && move.to.col === col
+                    );
+                    
+                    if (targetMove) {
+                        // Execute move
+                        gameState.board[gameState.selectedPiece.row][gameState.selectedPiece.col] = PIECE_TYPES.EMPTY;
+                        gameState.board[row][col] = gameState.currentPlayer;
+                        
+                        // Remove captured pieces
+                        targetMove.captured.forEach(cap => {
+                            gameState.board[cap.row][cap.col] = PIECE_TYPES.EMPTY;
+                        });
+                        
+                        gameState.currentPlayer = gameState.currentPlayer === PIECE_TYPES.BLACK ? PIECE_TYPES.WHITE : PIECE_TYPES.BLACK;
+                        gameState.selectedPiece = null;
+                        gameState.validMoves = [];
+                        
+                        log(`Move executed: captured ${targetMove.captured.length} pieces`);
+                        updateDisplay();
+                        
+                        // If it's now white's turn, make AI move
+                        if (gameState.currentPlayer === PIECE_TYPES.WHITE) {
+                            setTimeout(() => makeAIMove(), 1500);
+                        }
+                    } else {
+                        log(`Invalid move to (${row}, ${col})`);
+                    }
+                }
+            }
+        }
+        
+        // Initialize
+        newGame();
+    </script>
+</body>
+</html>
